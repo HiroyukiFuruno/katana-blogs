@@ -4,7 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-DEFAULT_BRANCH="${WEB_CONTENT_DEFAULT_BRANCH:-$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#origin/##' || true)}"
+DEFAULT_BRANCH="${WEB_CONTENT_DEFAULT_BRANCH:-${GITHUB_BASE_REF:-$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#origin/##' || true)}}"
 if [[ -z "$DEFAULT_BRANCH" ]]; then
   DEFAULT_BRANCH="$(git remote show origin 2>/dev/null | awk '/HEAD branch/ {print $NF}' | tail -n 1 | tr -d '\r')"
 fi
