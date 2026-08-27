@@ -1,0 +1,19 @@
+name: Release cleanup
+
+on:
+  release:
+    types:
+      - published
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run post-release cleanup
+        run: bash scripts/release-cleanup.sh
