@@ -19,6 +19,7 @@ ORIG_SHA="$(git rev-parse HEAD)"
 TMP_WORKDIR=""
 BRANCHES=()
 STASH_CREATED=0
+HOOK_HELPER_SCRIPT=""
 
 log() {
   printf '%s\n' "$1"
@@ -52,6 +53,10 @@ cleanup() {
     rm -f "$DELEGATE_PATH"
   fi
 
+  if [[ -n "$HOOK_HELPER_SCRIPT" && -f "$HOOK_HELPER_SCRIPT" && "$HOOK_HELPER_SCRIPT" != "$REPO_ROOT/scripts/web-content-hooks.sh" ]]; then
+    rm -f "$HOOK_HELPER_SCRIPT"
+  fi
+
   if [[ -d "$REPO_ROOT/.githooks/repository-hooks/pre-push.d" ]]; then
     find "$REPO_ROOT/.githooks/repository-hooks/pre-push.d" -name '.web-content-contract-test-delegate.sh' -type f -delete 2>/dev/null || true
   fi
@@ -63,6 +68,42 @@ cleanup() {
   set -e
 }
 trap cleanup EXIT
+
+run_hook() {
+  local mode=$1
+  shift
+
+  local hook_path="$REPO_ROOT/.githooks/$mode"
+  if [[ -x "$hook_path" ]]; then
+    "$hook_path" "$@"
+    return
+  fi
+
+  if [[ -n "$HOOK_HELPER_SCRIPT" && -f "$HOOK_HELPER_SCRIPT" ]]; then
+    bash "$HOOK_HELPER_SCRIPT" "$mode" "$@"
+    return
+  fi
+
+  fail "hook runner not available for mode '$mode'"
+  return 127
+}
+
+prepare_hook_helper_script() {
+  local fallback_from_sha="$ORIG_SHA"
+  local fallback_source
+
+  fallback_source="$(mktemp /tmp/.web-content-hooks-test-helper.XXXXXX)"
+
+  if [[ -f "$REPO_ROOT/scripts/web-content-hooks.sh" ]]; then
+    cat "$REPO_ROOT/scripts/web-content-hooks.sh" > "$fallback_source"
+  elif ! git show "$fallback_from_sha:scripts/web-content-hooks.sh" > "$fallback_source" 2>/dev/null; then
+    rm -f "$fallback_source"
+    return 1
+  fi
+
+  chmod +x "$fallback_source"
+  HOOK_HELPER_SCRIPT="$fallback_source"
+}
 
 create_tmp_dir() {
   TMP_WORKDIR="$(mktemp -d)"
@@ -91,9 +132,9 @@ run_commit_msg_case() {
 
   set +e
   if [[ -n "$default_override" ]]; then
-    out=$(WEB_CONTENT_DEFAULT_BRANCH="$default_override" bash .githooks/commit-msg "$msg_file" 2>&1)
+    out=$(WEB_CONTENT_DEFAULT_BRANCH="$default_override" run_hook commit-msg "$msg_file" 2>&1)
   else
-    out=$(bash .githooks/commit-msg "$msg_file" 2>&1)
+    out=$(run_hook commit-msg "$msg_file" 2>&1)
   fi
   rc=$?
   set -e
@@ -136,7 +177,7 @@ run_commit_msg_default_case() {
   printf '%s\n' "$message" >"$msg_file"
 
   set +e
-  out=$(WEB_CONTENT_DEFAULT_BRANCH="$default_branch_for_check" WEB_CONTENT_CURRENT_BRANCH="$default_branch_for_check" WEB_CONTENT_TREAT_DETACHED_AS_DEFAULT=1 bash .githooks/commit-msg "$msg_file" 2>&1)
+  out=$(WEB_CONTENT_DEFAULT_BRANCH="$default_branch_for_check" WEB_CONTENT_CURRENT_BRANCH="$default_branch_for_check" WEB_CONTENT_TREAT_DETACHED_AS_DEFAULT=1 run_hook commit-msg "$msg_file" 2>&1)
   rc=$?
   set -e
 
@@ -167,11 +208,10 @@ run_pre_push_case() {
   local tmp_issue
   local commit_sha
 
-  mkdir -p "$(dirname "$changed_file")"
-  printf '%s\n' "$file_content" >"$changed_file"
-
   git switch -c "$branch" "$base_sha" >/dev/null 2>&1
   BRANCHES+=("$branch")
+  mkdir -p "$(dirname "$changed_file")"
+  printf '%s\n' "$file_content" >"$changed_file"
   git add "$changed_file"
   git commit -q -m "$commit_msg"
   commit_sha="$(git rev-parse HEAD)"
@@ -180,7 +220,7 @@ run_pre_push_case() {
   printf '%s' "$issue_body" >"$tmp_issue"
 
   set +e
-  out=$(printf 'refs/heads/%s %s refs/heads/%s %s\n' "$branch" "$commit_sha" "$DEFAULT_BRANCH" "$base_sha" | WEB_CONTENT_HOOK_ISSUE_FIXTURE="$tmp_issue" bash ./.githooks/pre-push 2>&1)
+  out=$(printf 'refs/heads/%s %s refs/heads/%s %s\n' "$branch" "$commit_sha" "$DEFAULT_BRANCH" "$base_sha" | WEB_CONTENT_HOOK_ISSUE_FIXTURE="$tmp_issue" run_hook pre-push 2>&1)
   rc=$?
   set -e
 
@@ -332,6 +372,7 @@ main() {
 
   mkdir -p "$SCRIPT_DIR"
   prepare_delegate
+  prepare_hook_helper_script
 
   local base_sha
   base_sha="$(git rev-parse "origin/$DEFAULT_BRANCH" 2>/dev/null || git rev-parse "$DEFAULT_BRANCH")"
