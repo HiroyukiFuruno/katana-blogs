@@ -1,0 +1,20 @@
+name: Web content hooks contract
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".githooks/**"
+      - "scripts/**"
+      - "Justfile"
+  workflow_dispatch:
+
+jobs:
+  web-content-hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - run: bash scripts/test-web-content-hooks.sh
