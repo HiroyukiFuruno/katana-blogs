@@ -50,6 +50,10 @@ cd ${YOUR_REPOSITORY_NAME}
 bash scripts/setup.sh
 ```
 
+Git フックは `origin` の push URL から自分のフォークを特定し、その Issue を確認します。
+SSH ホスト別名などを使う場合は `WEB_CONTENT_REPO=owner/repo` で対象を明示できます。
+`bash scripts/web-content-hooks.sh issue-repository` で選択先を確認できます。
+
 スクリプトが行うこと:
 
 1. **リモート設定**: `origin` (自分のフォーク) と `upstream` (本家) を構成

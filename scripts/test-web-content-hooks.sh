@@ -138,9 +138,27 @@ cleanup_checks() {
   test -d "$remote" || fail 'local bare remote disappeared'
 }
 
+repository_checks() (
+  cd "$1"
+  export WEB_CONTENT_DEFAULT_BRANCH=main
+  unset WEB_CONTENT_REPO
+  local url
+  for url in https://github.com/fork-owner/writing.git git@github.com:fork-owner/writing.git ssh://git@github.com/fork-owner/writing; do
+    git remote set-url --push origin "$url"
+    [[ "$(bash ./scripts-web-content-hooks.sh issue-repository)" == fork-owner/writing ]] || fail 'fork mismatch'
+  done
+  git config --unset-all remote.origin.pushurl
+  if bash ./scripts-web-content-hooks.sh issue-repository >/dev/null 2>&1; then
+    fail 'unknown remote accepted'
+  fi
+  [[ "$(WEB_CONTENT_REPO=team/editor bash ./scripts-web-content-hooks.sh issue-repository)" == team/editor ]] || fail 'override mismatch'
+  pass 'fork origin and explicit repository selection'
+)
+
 main() {
   local repo
   repo="$(make_repo)"
+  repository_checks "$repo"
   commit_msg_checks "$repo"
   pre_push_checks "$repo"
   cleanup_checks "$repo"

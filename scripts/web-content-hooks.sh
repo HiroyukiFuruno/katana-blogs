@@ -3,8 +3,25 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
-REPO_IDENTIFIER="${WEB_CONTENT_REPO:-HiroyukiFuruno/katana-blogs}"
 CURRENT_BRANCH="${WEB_CONTENT_CURRENT_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
+
+issue_repository() {
+  local repository="${WEB_CONTENT_REPO:-}" url
+  if [[ -z "$repository" ]]; then
+    url="$(git remote get-url --push origin)"
+    case "$url" in
+      https://github.com/*) repository="${url#https://github.com/}" ;;
+      git@github.com:*) repository="${url#git@github.com:}" ;;
+      ssh://git@github.com/*) repository="${url#ssh://git@github.com/}" ;;
+    esac
+    repository="${repository%.git}"
+  fi
+  if [[ ! "$repository" =~ ^[[:alnum:]_-]+/[[:alnum:]_.-]+$ || "$repository" =~ /\.\.?$ ]]; then
+    echo 'Cannot identify GitHub repository. Set WEB_CONTENT_REPO=owner/repo.' >&2
+    return 1
+  fi
+  printf '%s\n' "$repository"
+}
 
 resolve_default_branch() {
   local branch
@@ -47,7 +64,9 @@ issue_body() {
     echo 'failed: gh command is required for pre-push issue validation. Set WEB_CONTENT_HOOK_ISSUE_FIXTURE for offline checks.' >&2
     return 1
   }
-  gh api "repos/${REPO_IDENTIFIER}/issues/${issue}" --jq '.body // ""'
+  local repository
+  repository="$(issue_repository)" || return 1
+  gh api "repos/${repository}/issues/${issue}" --jq '.body // ""'
 }
 
 assert_issue_contract() {
@@ -113,6 +132,7 @@ pre_push_hook() {
 }
 
 case "${1:-}" in
+  issue-repository) issue_repository;;
   commit-msg) shift; commit_msg_hook "$@";;
   pre-push) shift || true; pre_push_hook "$@";;
   *) echo "failed: unsupported or missing hook mode in $(basename "${BASH_SOURCE[0]}")." >&2; exit 1;;
