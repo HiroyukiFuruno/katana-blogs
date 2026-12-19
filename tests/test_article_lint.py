@@ -82,3 +82,17 @@ def test_yaml_date_title_is_measured_as_iso_text(tmp_path, command):
     result = run(tmp_path, *command)
     assert result.returncode == 0, result.stderr
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("command", [("validate",), ("publish", "--dry-run")])
+def test_title_inherited_from_yaml_merge(tmp_path, command):
+    path = article(tmp_path, "Example")
+    path.write_text(path.read_text().replace("title: Example", "<<: {title: Example}"))
+    before = path.read_bytes()
+    result = run(tmp_path, *command)
+    assert result.returncode == 0, result.stderr
+    (tmp_path / "article-lint.yml").write_text("title: {max: 6}\n")
+    result = run(tmp_path, *command)
+    assert result.returncode == 1
+    assert "zenn.md:2: error title: 7 > 6" in result.stderr
+    assert path.read_bytes() == before

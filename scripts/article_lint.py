@@ -52,14 +52,27 @@ def settings(root):
         raise ValidationError(f"{path}: invalid lint configuration: {exc}") from exc
 
 
+def title_source_line(frontmatter):
+    loader = yaml.SafeLoader(frontmatter)
+    try:
+        root = loader.get_single_node()
+        # 読み込み時のマージ順を再現し、上書き後のタイトルの行を示す。
+        loader.flatten_mapping(root)
+        for key, _ in reversed(root.value):
+            if key.value == "title":
+                return key.start_mark.line + 2
+        raise ValidationError("title key missing from frontmatter")
+    finally:
+        loader.dispose()
+
+
 def diagnostics(document, config):
     raw = document.path.read_text(encoding="utf-8")
     match = FRONTMATTER_RE.match(raw)
     if not match:
         raise ValidationError(f"{document.path}: missing frontmatter")
     title = require_string(document.metadata, "title")
-    meta = yaml.compose(match[1])
-    title_line = next(k.start_mark.line + 2 for k, _ in meta.value if k.value == "title")
+    title_line = title_source_line(match[1])
     body_line = raw.count("\n", 0, match.start(2)) + 1
 
     def bounds(rule, measured, limits, line):
