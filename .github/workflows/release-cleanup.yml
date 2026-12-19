@@ -1,0 +1,22 @@
+name: Release cleanup
+
+on:
+  release:
+    types:
+      - published
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run post-release cleanup
+        env:
+          WEB_CONTENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          WEB_CONTENT_RELEASE_PUBLISHED: ${{ github.event.action == 'published' && github.event.release.published_at != '' }}
+        run: bash scripts/release-cleanup.sh

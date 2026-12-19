@@ -1,0 +1,9 @@
+title: {}
+platforms:
+  zenn: {max: 70, unit: utf16}
+  qiita: {}
+body: {}
+headings: {levels: [2, 3]}
+words: ["正本"]
+severity:
+  words: warning

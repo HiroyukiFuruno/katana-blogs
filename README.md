@@ -50,6 +50,10 @@ cd ${YOUR_REPOSITORY_NAME}
 bash scripts/setup.sh
 ```
 
+Git フックは `origin` の push URL から自分のフォークを特定し、その Issue を確認します。
+SSH ホスト別名などを使う場合は `WEB_CONTENT_REPO=owner/repo` で対象を明示できます。
+`bash scripts/web-content-hooks.sh issue-repository` で選択先を確認できます。
+
 スクリプトが行うこと:
 
 1. **リモート設定**: `origin` (自分のフォーク) と `upstream` (本家) を構成
@@ -104,3 +108,38 @@ python3 scripts/publish_articles.py publish --all --dry-run
 - Qiita はフロントマターの `item_id` が空なら新規作成、値があれば更新処理
 - Zenn への連携は、CI が `blogs/publish/<article>/zenn.md` を `articles/<article>.md` としてコピーし、Zenn の GitHub 連携が検知する仕組み
 - Qiita 単体 / Zenn 単体での運用にも対応（片方のファイルだけ配置すればよい）
+
+## 原稿を公開前に検査する
+
+Python 3.14 で `python -m pip install -r requirements.txt` を実行します。
+依存を更新するときは直接依存を `requirements.in` で指定し、
+`uv pip compile --python-version 3.14 --universal --upgrade --no-header requirements.in --output-file requirements.txt`
+で推移依存も固定します。
+`python scripts/publish_articles.py validate --all` は下書きと公開用を検査します。
+公開用だけを調べるときは `--all` を外してください。検査は原稿を変更せず、投稿APIにも接続しません。
+`publish` でも全対象を先に検査するため、エラーが1件でもあれば投稿を開始しません。
+`publish --all --dry-run` では投稿先の ID と slug を確認できます。
+
+`article-lint.yml` で共通の執筆ルールと投稿先の設定を分けます。以下の上下限は設定例です。
+
+```yaml
+title: {max: 60}
+platforms:
+  zenn: {max: 70, unit: utf16}
+  qiita: {}
+body: {min: 200, max: 8000}
+headings: {levels: [2, 3], min: 2, max: 10}
+words: ["正本"]
+severity: {words: warning, body: warning}
+```
+
+指定しない上下限は適用しません。重大度は既定で error です。warning は投稿を止めません。
+本文は CommonMark のテキストのうち空白・改行を除いた Unicode コードポイント数です。
+見出しとリンクの表示文字は含め、YAML、コード、画像、リンク先、装飾記号は除きます。
+見出しは指定レベルだけを数えます。辞書はタイトルと本文の各テキスト内を部分一致で調べます。
+例えば `blogs/draft/demo/qiita.md:12: warning words: 正本` は12行目の語を示します。
+
+[Zenn の記事設定](https://zenn.dev/zenn/articles/zenn-cli-guide) の title は、
+公式 zenn-cli の title-length 判定と同じく UTF-16 で70単位までとしています。
+[Qiita API v2](https://qiita.com/api/v2/docs) の title は空でない文字列として検査し、
+確認できなかった数値上限は設定していません。
