@@ -13,10 +13,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [[ "$BASE" =~ ^0+$ && "$GITHUB_REF" == refs/heads/release/* ]]; then
+          if [[ "$BASE" =~ ^0+$ ]]; then
             BASE=$(git merge-base HEAD origin/master)
             if [[ "$BASE" == "$(git rev-parse HEAD)" ]]; then
-              BASE=$(git rev-parse HEAD^1)
+              BASE=$(git rev-parse --verify HEAD^1 || git hash-object -t tree -w /dev/null)
             fi
           fi
           python3 scripts/check_file_length.py "$BASE"
