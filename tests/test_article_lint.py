@@ -72,3 +72,13 @@ def test_warnings_allow_dry_run_and_keep_slug(tmp_path):
     assert "valid-article" in result.stdout
     assert path.read_bytes() == before
     assert not (tmp_path / "articles").exists()
+
+
+@pytest.mark.parametrize("command", [("validate",), ("publish", "--dry-run")])
+def test_yaml_date_title_is_measured_as_iso_text(tmp_path, command):
+    path = article(tmp_path, "2026-12-19")
+    before = path.read_bytes()
+    (tmp_path / "article-lint.yml").write_text("title: {min: 10, max: 10}\n")
+    result = run(tmp_path, *command)
+    assert result.returncode == 0, result.stderr
+    assert path.read_bytes() == before

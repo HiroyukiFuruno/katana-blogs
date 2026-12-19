@@ -5,7 +5,7 @@ import sys
 from markdown_it import MarkdownIt
 import yaml
 
-from .documents import FRONTMATTER_RE, ValidationError
+from .documents import FRONTMATTER_RE, ValidationError, require_string
 
 DEFAULTS = Path(__file__).resolve().parents[1] / "article-lint.yml"
 
@@ -57,7 +57,7 @@ def diagnostics(document, config):
     match = FRONTMATTER_RE.match(raw)
     if not match:
         raise ValidationError(f"{document.path}: missing frontmatter")
-    title = document.metadata["title"]
+    title = require_string(document.metadata, "title")
     meta = yaml.compose(match[1])
     title_line = next(k.start_mark.line + 2 for k, _ in meta.value if k.value == "title")
     body_line = raw.count("\n", 0, match.start(2)) + 1
