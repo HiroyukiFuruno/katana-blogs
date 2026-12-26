@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import os
 import subprocess
 from pathlib import Path
 
@@ -13,13 +14,28 @@ def is_supported_markdown_path(path: Path) -> bool:
 
 
 def list_documents_under(repo_root: Path, articles_dir: Path) -> list[Path]:
-    paths = list((repo_root / articles_dir).glob("**/qiita.md"))
-    paths.extend((repo_root / articles_dir).glob("**/zenn.md"))
-    return sorted({path.resolve() for path in paths})
+    root = repo_root / articles_dir
+    # 下書き専用や公開専用のリポジトリでも、存在するディレクトリ内の読取失敗は伝える。
+    try:
+        root.stat()
+    except FileNotFoundError:
+        if root.is_symlink():
+            raise
+        return []
+
+    def unreadable(error):
+        raise error
+
+    paths = set()
+    for folder, _, files in os.walk(root, onerror=unreadable):
+        for name in files:
+            if name in PLATFORM_BY_FILENAME:
+                paths.add((Path(folder) / name).resolve(strict=True))
+    return sorted(paths)
 
 
 def list_publish_documents(repo_root: Path) -> list[Path]:
-    return list_documents_under(repo_root, PUBLISH_ARTICLES_DIR)
+    return require_publish_documents(repo_root, list_documents_under(repo_root, PUBLISH_ARTICLES_DIR))
 
 
 def is_publish_document(repo_root: Path, path: Path) -> bool:
@@ -55,26 +71,23 @@ def resolve_paths(repo_root: Path, raw_paths: list[str]) -> list[Path]:
 
 
 def changed_paths_from_git(repo_root: Path, base_sha: str | None, head_sha: str | None) -> list[Path]:
-    if base_sha and base_sha != NULL_GIT_SHA:
-        cmd = ["git", "diff", "--name-only", base_sha, head_sha or "HEAD", "--", str(PUBLISH_ARTICLES_DIR)]
+    if not base_sha or not head_sha:
+        raise ValidationError("Specify --path, --all or a Git comparison base.")
+    directory = str(PUBLISH_ARTICLES_DIR)
+    if base_sha == NULL_GIT_SHA:
+        cmd = ["git", "ls-files", "-z", "--", directory]
     else:
-        cmd = ["git", "ls-files", str(PUBLISH_ARTICLES_DIR)]
-
-    result = subprocess.run(
-        cmd,
-        cwd=repo_root,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    paths: list[Path] = []
-    for line in result.stdout.splitlines():
-        relative_path = Path(line)
-        if is_supported_markdown_path(relative_path):
-            candidate = (repo_root / relative_path).resolve()
-            if candidate.exists():
-                paths.append(candidate)
-    return sorted(set(paths))
+        cmd = ["git", "diff", "--name-only", "--diff-filter=ACMRT", "--no-renames",
+               "-z", base_sha, head_sha, "--", directory]
+    result = subprocess.check_output(cmd, cwd=repo_root)
+    paths = set()
+    for line in os.fsdecode(result).split("\0"):
+        path = repo_root / line
+        if line and is_supported_markdown_path(path):
+            if not path.is_file():
+                raise ValidationError(f"Selected file is missing: {line}")
+            paths.add(path.resolve(strict=True))
+    return require_publish_documents(repo_root, sorted(paths))
 
 
 def select_documents(args: argparse.Namespace) -> list[Path]:
@@ -90,4 +103,4 @@ def select_documents(args: argparse.Namespace) -> list[Path]:
         return list_publish_documents(repo_root)
     if args.all:
         return list_publish_documents(repo_root)
-    return changed_paths_from_git(repo_root, getattr(args, "base_sha", None), getattr(args, "head_sha", None))
+    return changed_paths_from_git(repo_root, args.base_sha, args.head_sha)

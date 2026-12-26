@@ -16,7 +16,7 @@ run_git() { git -C "$1" "${@:2}"; }
 make_repo() {
   local repo="$TMP_ROOT/repo" remote="$TMP_ROOT/remote.git"
   mkdir -p "$repo"
-  git init --bare -q "$remote"
+  git init --bare -q -b main "$remote"
   git init -q -b main "$repo"
   run_git "$repo" config user.name contract-test
   run_git "$repo" config user.email contract-test@example.invalid
@@ -28,6 +28,9 @@ make_repo() {
   run_git "$repo" commit -qm 'Initial contract test commit'
   run_git "$repo" push -q -u origin main
   run_git "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  mkdir "$repo/scripts"
+  cp "$SOURCE_ROOT/scripts/repository.sh" "$repo/scripts/"
+  run_git "$repo" add scripts/repository.sh
   cp "$SOURCE_ROOT/scripts/web-content-hooks.sh" "$repo/scripts-web-content-hooks.sh"
   cp "$SOURCE_ROOT/scripts/release-cleanup.sh" "$repo/release-cleanup.sh"
   chmod +x "$repo/scripts-web-content-hooks.sh" "$repo/release-cleanup.sh"
@@ -113,8 +116,10 @@ cleanup_checks() {
   run_git "$repo" commit -qm 'unmerged contract branch'
   run_git "$repo" push -q origin unmerged
   run_git "$repo" switch -q main
+  local status=0
   output="$(cd "$repo" && WEB_CONTENT_RELEASE_CLEANUP_DRY_RUN=1 \
-    WEB_CONTENT_DEFAULT_BRANCH=main bash ./release-cleanup.sh --dry-run 2>&1 || true)"
+    WEB_CONTENT_DEFAULT_BRANCH=main bash ./release-cleanup.sh --dry-run 2>&1)" || status=$?
+  [[ "$status" == 1 ]] || fail "cleanup returned $status instead of reporting retained work"
   [[ "$output" == *'remote cleanup disabled'* ]] || fail 'cleanup did not retain remote branches by default'
   run_git "$repo" show-ref --verify --quiet refs/remotes/origin/unmerged || fail 'remote branch was not retained'
   [[ "$output" == *'retain unmerged local branch: unmerged'* ]] || fail 'unmerged local branch was not retained'
@@ -158,6 +163,18 @@ repository_checks() (
 main() {
   local repo
   repo="$(make_repo)"
+  (
+    cd "$repo"
+    unset WEB_CONTENT_DEFAULT_BRANCH
+    source scripts/repository.sh
+    [[ "$(resolve_default_branch)" == main ]] || fail "local default branch"
+    git symbolic-ref --delete refs/remotes/origin/HEAD
+    [[ "$(resolve_default_branch)" == main ]] || fail "remote default branch"
+    git remote set-url origin "$TMP_ROOT/missing"
+    if resolve_default_branch >/dev/null 2>&1; then fail "unknown branch accepted"; fi
+    git remote set-url origin "$TMP_ROOT/remote.git"
+    git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  )
   repository_checks "$repo"
   commit_msg_checks "$repo"
   pre_push_checks "$repo"

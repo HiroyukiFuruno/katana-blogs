@@ -10,12 +10,23 @@ from .documents import FRONTMATTER_RE, ValidationError, require_string
 DEFAULTS = Path(__file__).resolve().parents[1] / "article-lint.yml"
 
 
+def read_settings(path):
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must contain a YAML mapping")
+    return data
+
+
 def settings(root):
     path = root / "article-lint.yml"
     try:
-        config = yaml.safe_load(DEFAULTS.read_text(encoding="utf-8"))
-        if path.is_file() and path.resolve() != DEFAULTS:
-            config.update(yaml.safe_load(path.read_text(encoding="utf-8")))
+        config = read_settings(DEFAULTS)
+        if path.resolve() != DEFAULTS:
+            try:
+                config.update(read_settings(path))
+            except FileNotFoundError:
+                if path.is_symlink():
+                    raise
         if not isinstance(config, dict) or set(config) - {"body", "title", "headings", "platforms", "severity", "words"}:
             raise ValueError("unknown rule")
         for rule in ["body", "title", "headings", "platforms", "severity"]:

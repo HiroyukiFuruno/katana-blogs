@@ -13,6 +13,9 @@ CLI = Path(__file__).resolve().parents[1] / "scripts/publish_articles.py"
     "severity: {word: warning}",
     "body: {max: -1}",
     "titel: {max: 1}",
+    "[]",
+    "false",
+    "null",
 ])
 def test_invalid_configuration_prevents_publication(tmp_path, config):
     path = article(tmp_path)

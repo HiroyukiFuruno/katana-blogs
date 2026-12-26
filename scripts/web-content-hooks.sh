@@ -23,19 +23,12 @@ issue_repository() {
   printf '%s\n' "$repository"
 }
 
-resolve_default_branch() {
-  local branch
-  branch="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-  [[ -n "$branch" ]] && { printf '%s\n' "${branch#origin/}"; return; }
-  branch="$(git remote show origin 2>/dev/null | awk '/HEAD branch/ {print $NF}' | tail -n 1 || true)"
-  printf '%s\n' "${branch:-main}"
-}
-
-DEFAULT_BRANCH="${WEB_CONTENT_DEFAULT_BRANCH:-$(resolve_default_branch)}"
+source "$REPO_ROOT/scripts/repository.sh"
+DEFAULT_BRANCH="$(resolve_default_branch)"
 
 run_legacy_hooks() {
   local hook_name="$1" hooks_dir hook
-  shift || true
+  shift
   hooks_dir="$(git rev-parse --git-common-dir)/hooks"
   hook="$hooks_dir/$hook_name"
   if [[ -x "$hook" && ! "$hook" -ef "$REPO_ROOT/.githooks/$hook_name" ]]; then
@@ -43,20 +36,27 @@ run_legacy_hooks() {
   fi
   local delegate_dir="$REPO_ROOT/.githooks/repository-hooks/$hook_name.d"
   [[ -d "$delegate_dir" ]] || return 0
+  local delegates
+  delegates=$(find "$delegate_dir" -maxdepth 1 -type f -print | sort)
   while IFS= read -r hook; do
     [[ -x "$hook" ]] || continue
     "$hook" "$@" < "$hook_input"
-  done \
-    < <(find "$delegate_dir" -maxdepth 1 -type f -print | sort)
+  done <<< "$delegates"
 }
 
 collect_issue_numbers() {
-  printf '%s\n' "$1" | grep -oE '#[0-9]+' | sed 's/#//' | awk '!seen[$0]++' || true
+  awk '{
+    while (match($0, /#[0-9]+/)) {
+      id=substr($0,RSTART+1,RLENGTH-1)
+      if (!seen[id]++) print id
+      $0=substr($0,RSTART+RLENGTH)
+    }
+  }' <<< "$1"
 }
 
 issue_body() {
   local issue="$1"
-  if [[ -n "${WEB_CONTENT_HOOK_ISSUE_FIXTURE:-}" && -s "$WEB_CONTENT_HOOK_ISSUE_FIXTURE" ]]; then
+  if [[ -n "${WEB_CONTENT_HOOK_ISSUE_FIXTURE:-}" ]]; then
     cat "$WEB_CONTENT_HOOK_ISSUE_FIXTURE"
     return
   fi
@@ -91,7 +91,9 @@ commit_msg_hook() {
   [[ "$CURRENT_BRANCH" == "$DEFAULT_BRANCH" || ( "$CURRENT_BRANCH" == HEAD && "${WEB_CONTENT_TREAT_DETACHED_AS_DEFAULT:-1}" == 1 ) ]] && return
   message="$(tr -d '\r' <"$message_file")"
   [[ -n "$message" ]] || { echo 'failed: commit message file is empty.' >&2; return 1; }
-  grep -Eq '^[0-9]+$' <<<"$(collect_issue_numbers "$message")" || {
+  local ids
+  ids="$(collect_issue_numbers "$message")"
+  [[ -n "$ids" ]] || {
     echo 'failed: non-default branch commits require issue reference (例: #123).' >&2
     return 1
   }
@@ -134,6 +136,6 @@ pre_push_hook() {
 case "${1:-}" in
   issue-repository) issue_repository;;
   commit-msg) shift; commit_msg_hook "$@";;
-  pre-push) shift || true; pre_push_hook "$@";;
+  pre-push) shift; pre_push_hook "$@";;
   *) echo "failed: unsupported or missing hook mode in $(basename "${BASH_SOURCE[0]}")." >&2; exit 1;;
 esac

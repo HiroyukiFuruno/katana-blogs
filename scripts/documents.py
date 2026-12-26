@@ -88,7 +88,10 @@ def parse_frontmatter(raw: str) -> tuple[dict[str, Any], str]:
     if match is None:
         raise ValidationError("Markdown file must start with YAML frontmatter.")
 
-    metadata = yaml.safe_load(match.group(1)) or {}
+    try:
+        metadata = yaml.safe_load(match.group(1))
+    except yaml.YAMLError as error:
+        raise ValidationError(f"Invalid YAML frontmatter: {error}") from error
     if not isinstance(metadata, dict):
         raise ValidationError("Frontmatter must decode to a YAML object.")
 

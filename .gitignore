@@ -7,7 +7,6 @@ node_modules/
 
 # Terraform
 infra/github/.terraform/
-infra/github/.terraform.lock.hcl
 infra/github/terraform.tfvars
 infra/github/terraform.tfstate*
 

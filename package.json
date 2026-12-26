@@ -1,6 +1,6 @@
 {
   "name": "katana-blogs",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Markdown を書き、GitHub に push したら Qiita / Zenn へ投稿できるようにした記事投稿用リポジトリ。",
   "scripts": {
@@ -9,11 +9,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HiroyukiFuruno/katana-blogs.git"
+    "url": "git+https://github.com/yukiyukiyukihiro/katana-blogs.git"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "zenn-cli": "^0.5.20"
-  }
+  },
+  "engines": {
+    "node": "26.x"
+  },
+  "packageManager": "npm@12.2.3"
 }

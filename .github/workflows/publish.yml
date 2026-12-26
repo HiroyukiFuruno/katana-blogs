@@ -22,14 +22,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
+
+      - name: Check implementation lengths
+        run: python scripts/check_file_length.py --all
 
       - name: Install Dependencies
         run: python -m pip install --requirement requirements.txt
@@ -42,21 +45,26 @@ jobs:
 
       - name: Publish Changed Articles
         env:
+          BASE_SHA: ${{ github.event.before }}
           QIITA_ACCESS_TOKEN: ${{ secrets.QIITA_ACCESS_TOKEN }}
         run: |
-          python scripts/publish_articles.py publish \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --base-sha "${{ github.event.before }}" \
-            --head-sha "${{ github.sha }}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            selection=(--all)
+          else
+            selection=(--base-sha "$BASE_SHA" --head-sha "$GITHUB_SHA")
+          fi
+          python scripts/publish_articles.py publish --repo-root "$GITHUB_WORKSPACE" "${selection[@]}"
 
       - name: Commit Synced IDs
         run: |
-          if [ -z "$(git status --porcelain -- blogs/publish articles || true)" ]; then
+          changes=$(git status --porcelain -- blogs/publish articles)
+          if [[ -z "$changes" ]]; then
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add blogs/publish articles
+          git add blogs/publish
+          if [[ -d articles ]]; then git add articles; fi
           git commit -m "chore: sync article publish ids and zenn articles [skip ci]"
           git push
