@@ -6,20 +6,15 @@ jobs:
   length:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Check changed files and boundary cases
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Check all implementations and boundary cases
         run: |
-          if [[ "$BASE" =~ ^0+$ ]]; then
-            BASE=$(git merge-base HEAD origin/master)
-            if [[ "$BASE" == "$(git rev-parse HEAD)" ]]; then
-              BASE=$(git rev-parse --verify HEAD^1 || git hash-object -t tree -w /dev/null)
-            fi
-          fi
-          python3 scripts/check_file_length.py "$BASE"
+          python3 scripts/check_file_length.py --all
           dir=$(mktemp -d)
           script="$PWD/scripts/check_file_length.py"
           cd "$dir"

@@ -44,6 +44,16 @@ def build_qiita_payload(document: MarkdownDocument) -> dict[str, Any]:
     }
 
 
+def parse_item(raw: bytes) -> dict[str, Any]:
+    try:
+        item = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise RuntimeError("Qiita returned an invalid JSON response.") from error
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
+        raise RuntimeError("Qiita response is missing the article ID.")
+    return item
+
+
 def request_json(
     url: str,
     method: str,
@@ -59,10 +69,7 @@ def request_json(
     )
     try:
         with urllib.request.urlopen(request) as response:
-            if response.status == 204:
-                return {}
-            body = response.read().decode("utf-8")
-            return json.loads(body) if body else {}
+            return parse_item(response.read())
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"{method} {url} returned HTTP {exc.code}: {body}") from exc
@@ -102,9 +109,11 @@ def publish_qiita(document: MarkdownDocument, dry_run: bool) -> dict[str, Any]:
             "Content-Type": "application/json",
         },
     )
-    new_item_id = result.get("id")
+    new_item_id = result["id"]
+    if item_id and new_item_id != item_id:
+        raise RuntimeError("Qiita returned a different article ID.")
     frontmatter_updated = False
-    if isinstance(new_item_id, str) and new_item_id and new_item_id != item_id:
+    if item_id is None:
         document.metadata["item_id"] = new_item_id
         dump_document(document)
         frontmatter_updated = True
@@ -113,7 +122,7 @@ def publish_qiita(document: MarkdownDocument, dry_run: bool) -> dict[str, Any]:
         "path": str(document.path),
         "platform": document.platform,
         "action": "update" if item_id else "create",
-        "item_id": new_item_id or item_id,
+        "item_id": new_item_id,
         "url": result.get("url"),
         "frontmatter_updated": frontmatter_updated,
     }

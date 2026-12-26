@@ -4,6 +4,17 @@
 
 > システム構成・処理フローの詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照。
 
+## v1.0.1 の開発環境
+
+Node.js 26 と npm 12、Python 3.15 を使用します。Zenn CLI は npm ci、原稿検査は python3.15 -m pip install -r requirements.txt で導入します。
+Terraform の GitHub provider は infra/github/.terraform.lock.hcl に記録します。設定だけを調べる場合は infra/github で terraform init -backend=false と terraform validate を実行します。
+
+### API migration note
+
+投稿コマンドでは対象を --path、--all、または --base-sha で明示してください。変更がない場合は投稿しません。
+手動実行のワークフローは公開用の全件を選択します。通常の push では変更した原稿のみを選びます。Qiita が記事IDを返さない場合はエラーにします。
+同期には Git に設定した通常の認証を使用します。初期設定を行うときは、事前に gh で対象リポジトリにアクセスできるアカウントを選択してください。
+
 ## 事前準備
 
 セットアップの前に、以下のサービス登録・連携を済ませてください。
@@ -25,13 +36,13 @@ GitHub CLI がインストールされている場合は、以下のコマンド
 export YOUR_REPOSITORY_NAME=xxxxx
 
 # 本家を Fork してローカルにクローン
-gh repo fork HiroyukiFuruno/katana-blogs --clone --remote --fork-name ${YOUR_REPOSITORY_NAME}
+gh repo fork yukiyukiyukihiro/katana-blogs --clone --remote --fork-name ${YOUR_REPOSITORY_NAME}
 cd ${YOUR_REPOSITORY_NAME}
 ```
 
 ### 方法2: Web 画面から操作する場合
 
-1. **Fork**: GitHub上で [HiroyukiFuruno/katana-blogs](https://github.com/HiroyukiFuruno/katana-blogs) を自分のアカウントに Fork します。
+1. **Fork**: GitHub上で [yukiyukiyukihiro/katana-blogs](https://github.com/yukiyukiyukihiro/katana-blogs) を自分のアカウントに Fork します。
 2. **Clone**: Fork した自分のリポジトリをローカルにクローンします。
 
    ```bash
@@ -65,7 +76,7 @@ SSH ホスト別名などを使う場合は `WEB_CONTENT_REPO=owner/repo` で対
 
 ### Upstream との同期
 
-本家リポジトリ (`HiroyukiFuruno/katana-blogs`) の更新を自分のフォークに取り込むには、以下のコマンドを実行します。
+本家リポジトリ (`yukiyukiyukihiro/katana-blogs`) の更新を自分のフォークに取り込むには、以下のコマンドを実行します。
 
 ```bash
 bash scripts/sync_upstream.sh
@@ -79,7 +90,7 @@ bash scripts/sync_upstream.sh
 
 ```bash
 python3 -m pip install --requirement requirements.txt
-npm install
+npm ci
 ```
 
 Zenn ローカルプレビュー:
@@ -111,9 +122,9 @@ python3 scripts/publish_articles.py publish --all --dry-run
 
 ## 原稿を公開前に検査する
 
-Python 3.14 で `python -m pip install -r requirements.txt` を実行します。
+Python 3.15 で `python -m pip install -r requirements.txt` を実行します。
 依存を更新するときは直接依存を `requirements.in` で指定し、
-`uv pip compile --python-version 3.14 --universal --upgrade --no-header requirements.in --output-file requirements.txt`
+`uv pip compile --python-version 3.15 --universal --upgrade --no-header requirements.in --output-file requirements.txt`
 で推移依存も固定します。
 `python scripts/publish_articles.py validate --all` は下書きと公開用を検査します。
 公開用だけを調べるときは `--all` を外してください。検査は原稿を変更せず、投稿APIにも接続しません。

@@ -8,126 +8,25 @@ set -euo pipefail
 # ローカルおよび自分のフォーク (origin) に同期します。
 # ============================================================
 
-# ------------------------------------------------------------
-# ユーティリティ
-# ------------------------------------------------------------
-
-# 色定義
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[0;33m'
-readonly CYAN='\033[0;36m'
-readonly BOLD='\033[1m'
-readonly DIM='\033[2m'
-readonly RESET='\033[0m'
-
-info()  { echo -e "${CYAN}ℹ${RESET}  $*"; }
-ok()    { echo -e "${GREEN}✔${RESET}  $*"; }
-warn()  { echo -e "${YELLOW}⚠${RESET}  $*"; }
-error() { echo -e "${RED}✖${RESET}  $*" >&2; }
-
-# ↑↓/jk キー選択UI
-select_option() {
-  local options=("$@")
-  local selected=0
-  local count=${#options[@]}
-  local i
-
-  # カーソル非表示
-  tput civis 2>/dev/null || true
-  # 終了時に必ずカーソルを復元
-  trap 'tput cnorm 2>/dev/null || true' RETURN
-
-  while true; do
-    # 選択肢を描画
-    for i in "${!options[@]}"; do
-      if [[ $i -eq $selected ]]; then
-        echo -e "  ${GREEN}▶ ${BOLD}${options[$i]}${RESET}"
-      else
-        echo -e "    ${DIM}${options[$i]}${RESET}"
-      fi
-    done
-
-    echo -e "\n${DIM}(↑↓/jkで選択、Enterで確定)${RESET}"
-
-    # キー入力を読み取り
-    local key
-    IFS= read -rsn1 key
-
-    # 矢印キー等のエスケープシーケンス処理
-    if [[ "$key" == $'\x1b' ]]; then
-      local next_chars
-      # macOS の bash (3.2) では小数点以下の timeout に対応していないため整数を使用
-      read -rsn2 -t 1 next_chars 2>/dev/null || true
-      key+="$next_chars"
-    fi
-
-    case "$key" in
-      $'\x1b[A'|$'\x1bOA'|k) # Up
-        if [[ $selected -gt 0 ]]; then
-          selected=$((selected - 1))
-        fi
-        ;;
-      $'\x1b[B'|$'\x1bOB'|j) # Down
-        if [[ $selected -lt $((count - 1)) ]]; then
-          selected=$((selected + 1))
-        fi
-        ;;
-      "") # Enter
-        SELECTED=$selected
-        return 0
-        ;;
-    esac
-
-    # 描画をクリアしてループ（選択肢行数 + \n + ヒント行）
-    local lines_to_clear=$((count + 2))
-    for ((i = 0; i < lines_to_clear; i++)); do
-      tput cuu1 2>/dev/null || echo -ne '\033[1A'
-      tput el  2>/dev/null || echo -ne '\033[2K'
-    done
-  done
-}
-
-# ------------------------------------------------------------
-# 同期処理
-# ------------------------------------------------------------
-
-# リモートURLからオーナーを判定し、gh auth で適切なトークンを取得して git に注入する
-git_with_auth() {
-  local remote=$1
-  shift
-  local url
-  url=$(git remote get-url "$remote" 2>/dev/null || echo "")
-  local args=()
-  if [[ "$url" =~ https://github\.com/([^/]+)/ ]]; then
-    local owner="${BASH_REMATCH[1]}"
-    local token
-    token=$(gh auth token --user "$owner" 2>/dev/null || echo "")
-    if [[ -n "$token" ]]; then
-      local auth_b64
-      auth_b64=$(echo -n "x-access-token:$token" | base64)
-      args+=("-c" "http.https://github.com/.extraheader=Authorization: basic $auth_b64")
-    fi
-  fi
-  git "${args[@]}" "$@"
-}
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/terminal.sh"
 
 sync_upstream() {
   echo ""
   echo -e "${BOLD}🔄 Upstream からの変更を同期 (一括)${RESET}"
   echo ""
 
-  if ! git remote | grep -q "^upstream$"; then
+  if ! git remote get-url upstream >/dev/null; then
     error "upstream リモートが設定されていません。"
     echo -e "まず ${BOLD}bash scripts/setup.sh${RESET} を実行してリモート設定を行ってください。"
     exit 1
   fi
 
   info "upstream から最新情報を取得中..."
-  git_with_auth upstream fetch upstream
+  git fetch upstream
 
   local current_branch
-  current_branch=$(git rev-parse --abbrev-ref HEAD)
+  current_branch=$(git symbolic-ref --short HEAD)
 
   echo -e "upstream/master を ${current_branch} にマージしますか?"
   select_option "Yes (実行)" "No (キャンセル)"
@@ -143,7 +42,7 @@ sync_upstream() {
 
       if [[ $SELECTED -eq 0 ]]; then
         info "プッシュを実行中..."
-        git_with_auth origin push origin "$current_branch"
+        git push origin "$current_branch"
         ok "プッシュが完了しました。"
       else
         info "プッシュをスキップしました。"
